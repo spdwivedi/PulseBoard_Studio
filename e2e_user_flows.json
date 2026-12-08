@@ -1,0 +1,124 @@
+[
+  {
+    "step_id": "pb_01_load_and_health",
+    "name": "Load PulseBoard Studio UI and verify health & KPI strip",
+    "route": "/",
+    "actions": [
+      {"type": "wait_for", "selector": "#health-badge", "timeout_ms": 8000},
+      {"type": "assert_text", "value": "PulseBoard Studio", "timeout_ms": 6000},
+      {"type": "assert_visible", "selector": "#dag-svg", "timeout_ms": 5000},
+      {"type": "assert_visible", "selector": "#kpi-pipelines", "timeout_ms": 5000},
+      {"type": "assert_api_ok", "value": "/api/health", "timeout_ms": 5000},
+      {"type": "assert_api_ok", "value": "/api/system/summary", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "pb_02_create_pipeline_modal",
+    "name": "Create a new pipeline via modal form and save",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-new-pipeline", "timeout_ms": 5000},
+      {"type": "fill", "selector": "#input-pipeline-name", "value": "Realtime Fraud Pipeline", "timeout_ms": 5000},
+      {"type": "fill", "selector": "#input-pipeline-desc", "value": "E2E benchmark workflow", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-create-pipeline-confirm", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 400},
+      {"type": "assert_text", "value": "Realtime Fraud Pipeline", "timeout_ms": 6000}
+    ]
+  },
+  {
+    "step_id": "pb_03_build_dag_nodes_and_layout",
+    "name": "Add Source, Transform, Filter, Sink nodes, connect and auto-layout",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-add-source", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-add-transform", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-connect-selected", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-add-filter", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-add-sink", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-auto-layout", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-save-pipeline", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300}
+    ]
+  },
+  {
+    "step_id": "pb_04_validate_and_execute_dag",
+    "name": "Validate DAG topology and execute pipeline run",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-validate-dag", "timeout_ms": 5000},
+      {"type": "assert_any_text", "selector": "#dag-status-banner", "values": ["Valid", "valid", "OK"], "timeout_ms": 6000},
+      {"type": "click", "selector": "#btn-run-pipeline", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 500},
+      {"type": "assert_visible", "selector": "#run-history-list", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "pb_05_undo_redo_and_snapshot",
+    "name": "Exercise Undo, Redo, Snapshot Save & Restore",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-add-transform", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-undo", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-redo", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-snapshot-save", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "click", "selector": "#btn-snapshot-restore", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300}
+    ]
+  },
+  {
+    "step_id": "pb_06_rules_engine_and_eval",
+    "name": "Add automation rule and evaluate rules",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#tab-rules", "timeout_ms": 5000},
+      {"type": "fill", "selector": "#input-rule-name", "value": "Latency SLA Guard", "timeout_ms": 5000},
+      {"type": "fill", "selector": "#input-rule-expr", "value": "latency_ms > 10", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-add-rule", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "assert_text", "value": "Latency SLA Guard", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-eval-rules", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300}
+    ]
+  },
+  {
+    "step_id": "pb_07_telemetry_stream_and_filters",
+    "name": "Emit telemetry pulse, test level filters, and verify canvas sparkline",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#tab-telemetry", "timeout_ms": 5000},
+      {"type": "assert_visible", "selector": "#telemetry-canvas", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-emit-pulse", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-filter-warn", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-filter-all", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300}
+    ]
+  },
+  {
+    "step_id": "pb_08_templates_and_zoom_controls",
+    "name": "Clone ETL template and exercise zoom & search controls",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-clone-etl", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 400},
+      {"type": "click", "selector": "#btn-zoom-in", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-zoom-out", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-zoom-reset", "timeout_ms": 5000},
+      {"type": "fill", "selector": "#input-node-search", "value": "ingest", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-toggle-compact", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "pb_09_export_and_import_json",
+    "name": "Export pipeline bundle JSON and re-import cleanly",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#tab-io", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-export-json", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "click", "selector": "#btn-import-json", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 400},
+      {"type": "assert_no_raw_keys", "timeout_ms": 3000}
+    ]
+  }
+]
