@@ -1,7 +1,12 @@
+import { autoLayoutGraph, renderDagSvg } from "/static/dag.js";
+
 const state = {
   pipelines: [],
   activePipeline: null,
   selectedNodeId: null,
+  prevSelectedNodeId: null,
+  zoom: 1.0,
+  searchQuery: "",
 };
 
 export function showToast(msg) {
@@ -42,32 +47,64 @@ function renderPipelineSelect() {
   if (kpiNodes) kpiNodes.textContent = String(state.activePipeline?.graph?.nodes?.length || 0);
 }
 
+function selectNode(nodeId) {
+  if (state.selectedNodeId && state.selectedNodeId !== nodeId) {
+    state.prevSelectedNodeId = state.selectedNodeId;
+  }
+  state.selectedNodeId = nodeId;
+  const node = (state.activePipeline?.graph?.nodes || []).find((n) => n.id === nodeId);
+  if (node) {
+    const lbl = document.getElementById("input-node-label");
+    const lat = document.getElementById("input-node-latency");
+    if (lbl) lbl.value = node.label || "";
+    if (lat) lat.value = String(node.latency_ms ?? 25);
+  }
+  renderBasicSvg();
+}
+
 function renderBasicSvg() {
   const svg = document.getElementById("dag-svg");
   if (!svg || !state.activePipeline) return;
   const g = state.activePipeline.graph || { nodes: [], edges: [] };
-  const byId = Object.fromEntries((g.nodes || []).map((n) => [n.id, n]));
-  let html = "";
-  for (const e of g.edges || []) {
-    const s = byId[e.source];
-    const t = byId[e.target];
-    if (!s || !t) continue;
-    const x1 = (s.x || 60) + 150;
-    const y1 = (s.y || 120) + 32;
-    const x2 = t.x || 260;
-    const y2 = (t.y || 120) + 32;
-    const cx = (x1 + x2) / 2;
-    html += `<path class="dag-edge" d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" />`;
-  }
-  for (const n of g.nodes || []) {
-    const cls = n.id === state.selectedNodeId ? "dag-node selected" : "dag-node";
-    html += `<g class="${cls}" data-node-id="${n.id}" transform="translate(${n.x || 60}, ${n.y || 120})">
-      <rect width="150" height="64" rx="10"></rect>
-      <text x="12" y="26">${n.label}</text>
-      <text class="node-sub" x="12" y="46">${(n.type || "step").toUpperCase()} · ${n.latency_ms || 20}ms</text>
-    </g>`;
-  }
-  svg.innerHTML = html;
+  renderDagSvg(svg, g, {
+    selectedNodeId: state.selectedNodeId,
+    searchQuery: state.searchQuery,
+    zoom: state.zoom,
+    onSelectNode: selectNode,
+  });
+  const kpiNodes = document.getElementById("kpi-nodes");
+  if (kpiNodes) kpiNodes.textContent = String((g.nodes || []).length);
+}
+
+function addNode(type) {
+  if (!state.activePipeline) return;
+  const g = state.activePipeline.graph || (state.activePipeline.graph = { nodes: [], edges: [] });
+  const idx = g.nodes.length + 1;
+  const id = `n${Date.now().toString(36).slice(-4)}_${idx}`;
+  const labels = { source: "Event Source", transform: "Transform Step", filter: "Rule Filter", sink: "Output Sink" };
+  const node = {
+    id,
+    label: `${labels[type] || "Node"} ${idx}`,
+    type,
+    x: 50 + ((idx - 1) % 4) * 210,
+    y: 55 + Math.floor((idx - 1) / 4) * 100,
+    latency_ms: 20 + idx * 5,
+  };
+  g.nodes.push(node);
+  selectNode(id);
+  showToast(`Added ${type} node "${node.label}"`);
+}
+
+async function persistActiveGraph() {
+  if (!state.activePipeline) return;
+  await api(`/api/pipelines/${state.activePipeline.id}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      name: state.activePipeline.name,
+      description: state.activePipeline.description,
+      graph: state.activePipeline.graph,
+    }),
+  });
 }
 
 async function loadPipelines(selectId = null) {
@@ -148,6 +185,62 @@ async function init() {
   document.getElementById("btn-refresh-all")?.addEventListener("click", async () => {
     await loadPipelines(state.activePipeline?.id);
     showToast("Workspace refreshed");
+  });
+
+  // Phase 2: Node palette, inspector, auto-layout, connect
+  document.getElementById("btn-add-source")?.addEventListener("click", () => addNode("source"));
+  document.getElementById("btn-add-transform")?.addEventListener("click", () => addNode("transform"));
+  document.getElementById("btn-add-filter")?.addEventListener("click", () => addNode("filter"));
+  document.getElementById("btn-add-sink")?.addEventListener("click", () => addNode("sink"));
+
+  document.getElementById("btn-update-node")?.addEventListener("click", async () => {
+    const node = (state.activePipeline?.graph?.nodes || []).find((n) => n.id === state.selectedNodeId);
+    if (!node) return;
+    node.label = document.getElementById("input-node-label")?.value?.trim() || node.label;
+    node.latency_ms = Number(document.getElementById("input-node-latency")?.value || node.latency_ms);
+    renderBasicSvg();
+    await persistActiveGraph();
+    showToast(`Updated node "${node.label}"`);
+  });
+
+  document.getElementById("btn-remove-node")?.addEventListener("click", async () => {
+    if (!state.activePipeline || !state.selectedNodeId) return;
+    const g = state.activePipeline.graph;
+    g.nodes = (g.nodes || []).filter((n) => n.id !== state.selectedNodeId);
+    g.edges = (g.edges || []).filter((e) => e.source !== state.selectedNodeId && e.target !== state.selectedNodeId);
+    state.selectedNodeId = null;
+    renderBasicSvg();
+    await persistActiveGraph();
+    showToast("Removed selected node");
+  });
+
+  document.getElementById("btn-auto-layout")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    autoLayoutGraph(state.activePipeline.graph);
+    renderBasicSvg();
+    await persistActiveGraph();
+    showToast("Applied topological auto-layout");
+  });
+
+  document.getElementById("btn-connect-selected")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    const g = state.activePipeline.graph || { nodes: [], edges: [] };
+    const nodes = g.nodes || [];
+    let src = state.prevSelectedNodeId;
+    let dst = state.selectedNodeId;
+    if ((!src || !dst || src === dst) && nodes.length >= 2) {
+      src = nodes[nodes.length - 2].id;
+      dst = nodes[nodes.length - 1].id;
+    }
+    if (src && dst && src !== dst) {
+      const exists = (g.edges || []).some((e) => e.source === src && e.target === dst);
+      if (!exists) {
+        g.edges.push({ id: `e_${Date.now().toString(36).slice(-4)}`, source: src, target: dst });
+        renderBasicSvg();
+        await persistActiveGraph();
+        showToast(`Connected ${src} -> ${dst}`);
+      }
+    }
   });
 }
 
