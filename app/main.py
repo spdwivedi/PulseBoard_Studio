@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.dag_engine import execute_dag, validate_dag
 from app.db import DEFAULT_GRAPH, get_conn, init_db, row_to_pipeline, utc_now
 from app.models import PipelineCreate, PipelineUpdate
 
@@ -110,5 +111,69 @@ def delete_pipeline(pid: int) -> dict[str, Any]:
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Pipeline not found")
         return {"deleted": True, "id": pid}
+    finally:
+        conn.close()
+
+
+@app.post("/api/pipelines/{pid}/validate")
+def validate_pipeline(pid: int) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM pipelines WHERE id = ?", (pid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Pipeline not found")
+        graph = json.loads(row["graph_json"])
+        return validate_dag(graph)
+    finally:
+        conn.close()
+
+
+@app.post("/api/pipelines/{pid}/execute")
+def execute_pipeline(pid: int) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM pipelines WHERE id = ?", (pid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Pipeline not found")
+        graph = json.loads(row["graph_json"])
+        res = execute_dag(graph)
+        if res["status"] != "completed":
+            raise HTTPException(status_code=400, detail=res.get("error", "Invalid DAG"))
+        now = utc_now()
+        cur = conn.execute(
+            "INSERT INTO pipeline_runs (pipeline_id, status, duration_ms, steps_json, created_at) VALUES (?, ?, ?, ?, ?)",
+            (pid, res["status"], int(res["duration_ms"]), json.dumps(res["steps"]), now),
+        )
+        run_id = cur.lastrowid
+        conn.execute(
+            "INSERT INTO telemetry_events (pipeline_id, level, message, metric_val, created_at) VALUES (?, ?, ?, ?, ?)",
+            (pid, "INFO", f"Run #{run_id} completed {len(res['steps'])} steps in {res['duration_ms']}ms", float(res["duration_ms"]), now),
+        )
+        conn.commit()
+        return {"run_id": run_id, "pipeline_id": pid, "status": res["status"], "duration_ms": res["duration_ms"], "steps": res["steps"], "created_at": now}
+    finally:
+        conn.close()
+
+
+@app.get("/api/pipelines/{pid}/runs")
+def list_pipeline_runs(pid: int) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM pipeline_runs WHERE pipeline_id = ? ORDER BY id DESC LIMIT 30", (pid,)).fetchall()
+        runs = [
+            {
+                "id": r["id"],
+                "pipeline_id": r["pipeline_id"],
+                "status": r["status"],
+                "duration_ms": r["duration_ms"],
+                "steps": json.loads(r["steps_json"]),
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+        return {"runs": runs}
     finally:
         conn.close()

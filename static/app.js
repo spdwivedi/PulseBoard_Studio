@@ -107,6 +107,25 @@ async function persistActiveGraph() {
   });
 }
 
+async function loadRuns() {
+  if (!state.activePipeline) return;
+  const data = await api(`/api/pipelines/${state.activePipeline.id}/runs`);
+  const list = document.getElementById("run-history-list");
+  const kpiRuns = document.getElementById("kpi-runs");
+  const runs = data.runs || [];
+  if (kpiRuns) kpiRuns.textContent = String(runs.length);
+  if (!list) return;
+  if (!runs.length) {
+    list.innerHTML = `<p class="muted">No executions yet.</p>`;
+    return;
+  }
+  list.innerHTML = runs
+    .map(
+      (r) => `<div class="list-item"><span>Run #${r.id} · ${r.status.toUpperCase()}</span><span>${r.duration_ms}ms (${(r.steps || []).length} steps)</span></div>`
+    )
+    .join("");
+}
+
 async function loadPipelines(selectId = null) {
   const data = await api("/api/pipelines");
   state.pipelines = data.pipelines || [];
@@ -117,6 +136,7 @@ async function loadPipelines(selectId = null) {
   }
   renderPipelineSelect();
   renderBasicSvg();
+  await loadRuns();
 }
 
 function wireTabs() {
@@ -241,6 +261,30 @@ async function init() {
         showToast(`Connected ${src} -> ${dst}`);
       }
     }
+  });
+
+  // Phase 3: Topological validation & execution
+  document.getElementById("btn-validate-dag")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    await persistActiveGraph();
+    const res = await api(`/api/pipelines/${state.activePipeline.id}/validate`, { method: "POST" });
+    const banner = document.getElementById("dag-status-banner");
+    if (banner) {
+      banner.textContent = res.valid
+        ? `DAG Valid — Order: ${res.order.join(" -> ")} (Critical path: ${res.estimated_ms}ms)`
+        : `DAG Invalid — Cycle detected: ${res.cycles.join(", ")}`;
+    }
+    showToast(res.valid ? "DAG topology validated" : "Cycle detected in DAG");
+  });
+
+  document.getElementById("btn-run-pipeline")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    await persistActiveGraph();
+    const res = await api(`/api/pipelines/${state.activePipeline.id}/execute`, { method: "POST" });
+    const banner = document.getElementById("dag-status-banner");
+    if (banner) banner.textContent = `Run #${res.run_id} Completed in ${res.duration_ms}ms (${res.steps.length} steps)`;
+    await loadRuns();
+    showToast(`Executed Run #${res.run_id} (${res.duration_ms}ms)`);
   });
 }
 
