@@ -186,7 +186,6 @@ function wireTabs() {
   }
 }
 
-// Phase 6: Telemetry stream, canvas sparkline & filterable log
 function renderTelemetrySparkline(latencies) {
   const canvas = document.getElementById("telemetry-canvas");
   if (!canvas) return;
@@ -194,38 +193,26 @@ function renderTelemetrySparkline(latencies) {
   const width = canvas.width || 300;
   const height = canvas.height || 100;
   ctx.clearRect(0, 0, width, height);
-
-  // Background grid / style
   ctx.fillStyle = "#111827";
   ctx.fillRect(0, 0, width, height);
-
   if (!latencies || latencies.length === 0) {
     ctx.fillStyle = "#6b7280";
     ctx.font = "12px sans-serif";
     ctx.fillText("No latency samples", 15, height / 2);
     return;
   }
-
   const maxVal = Math.max(...latencies, 50);
   const minVal = 0;
   const stepX = width / Math.max(latencies.length - 1, 1);
-
   ctx.beginPath();
   ctx.strokeStyle = "#10b981";
   ctx.lineWidth = 2;
-
   latencies.forEach((val, idx) => {
     const x = idx * stepX;
     const y = height - ((val - minVal) / (maxVal - minVal || 1)) * (height - 20) - 10;
-    if (idx === 0) {
-      ctx.moveTo(x, y);
-    } else {
-      ctx.lineTo(x, y);
-    }
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
-
-  // Fill area under sparkline
   ctx.lineTo(width, height);
   ctx.lineTo(0, height);
   ctx.fillStyle = "rgba(16, 185, 129, 0.1)";
@@ -237,7 +224,6 @@ async function loadTelemetry() {
   const filter = state.telemetryFilter || "ALL";
   const res = await api(`/api/pipelines/${state.activePipeline.id}/telemetry?level=${filter}`);
   const events = res.events || [];
-
   const list = document.getElementById("telemetry-list");
   if (list) {
     if (!events.length) {
@@ -249,17 +235,15 @@ async function loadTelemetry() {
         <div class="list-item telemetry-item-${ev.level.toLowerCase()}">
           <div>
             <strong>[${ev.level}]</strong> ${ev.message}
-            <div class="muted">Node: ${ev.node_id || "global"} · ${new Date(ev.timestamp * 1000).toLocaleTimeString()}</div>
+            <div class="muted">Node: ${ev.node_id || "global"} · ${new Date(ev.created_at).toLocaleTimeString()}</div>
           </div>
-          <div><code>${ev.latency_ms}ms</code></div>
+          <div><code>${ev.metric_val}ms</code></div>
         </div>`
         )
         .join("");
     }
   }
-
-  const latencies = events.map((e) => e.latency_ms || 25);
-  renderTelemetrySparkline(latencies);
+  renderTelemetrySparkline(events.map((e) => e.metric_val || 25));
 }
 
 async function init() {
@@ -311,7 +295,6 @@ async function init() {
     showToast("Workspace refreshed");
   });
 
-  // Phase 2: Node palette, inspector, auto-layout, connect
   document.getElementById("btn-add-source")?.addEventListener("click", () => addNode("source"));
   document.getElementById("btn-add-transform")?.addEventListener("click", () => addNode("transform"));
   document.getElementById("btn-add-filter")?.addEventListener("click", () => addNode("filter"));
@@ -371,7 +354,6 @@ async function init() {
     }
   });
 
-  // Phase 3: Topological validation & execution
   document.getElementById("btn-validate-dag")?.addEventListener("click", async () => {
     if (!state.activePipeline) return;
     await persistActiveGraph();
@@ -395,7 +377,6 @@ async function init() {
     showToast(`Executed Run #${res.run_id} (${res.duration_ms}ms)`);
   });
 
-  // Phase 4: Undo/Redo command history & snapshot checkpoints
   document.getElementById("btn-undo")?.addEventListener("click", async () => {
     if (!state.activePipeline || state.undoStack.length === 0) return;
     const currentGraph = JSON.parse(JSON.stringify(state.activePipeline.graph));
@@ -446,7 +427,6 @@ async function init() {
     showToast("Snapshot checkpoint restored");
   });
 
-  // Phase 5: Automation Rules Engine
   async function loadRules() {
     if (!state.activePipeline) return;
     const res = await api(`/api/pipelines/${state.activePipeline.id}/rules`);
@@ -518,7 +498,6 @@ async function init() {
     showToast(`Evaluated ${res.evaluated} rule(s): ${res.triggered_count} triggered`);
   });
 
-  // Phase 6: Telemetry wiring
   document.getElementById("btn-filter-all")?.addEventListener("click", () => {
     state.telemetryFilter = "ALL";
     loadTelemetry();
@@ -546,7 +525,7 @@ async function init() {
       body: JSON.stringify({
         level,
         message: `Synthetic telemetry pulse injected (${level.toLowerCase()})`,
-        latency_ms,
+        metric_val: latency_ms,
         node_id: sampleNode ? sampleNode.id : "n_synthetic",
       }),
     });
@@ -560,7 +539,36 @@ async function init() {
     showToast("Cleared telemetry log");
   });
 
-  // Phase 7: Pipeline Templates Library & One-Click Blueprint Cloning
+  // Phase 8: Portable JSON Import / Export
+  document.getElementById("btn-export-json")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    const res = await api(`/api/pipelines/${state.activePipeline.id}/export`);
+    document.getElementById("textarea-io-json").value = JSON.stringify(res, null, 2);
+    showToast("Pipeline exported to JSON");
+  });
+
+  document.getElementById("btn-import-json")?.addEventListener("click", async () => {
+    const jsonStr = document.getElementById("textarea-io-json").value;
+    try {
+      const payload = JSON.parse(jsonStr);
+      await api("/api/pipelines/import", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      await loadPipelines();
+      showToast("Pipeline imported successfully");
+    } catch (e) {
+      showToast("Import failed: " + e.message);
+    }
+  });
+
+  document.getElementById("btn-copy-json")?.addEventListener("click", () => {
+    const el = document.getElementById("textarea-io-json");
+    el.select();
+    document.execCommand("copy");
+    showToast("Copied to clipboard");
+  });
+
   async function loadTemplates() {
     const box = document.getElementById("templates-list");
     if (!box) return;

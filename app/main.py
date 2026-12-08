@@ -16,6 +16,7 @@ from app.rules import router as rules_router
 from app.snapshots import router as snapshots_router
 from app.telemetry import router as telemetry_router
 from app.templates import router as templates_router
+from app.io_bundle import router as io_bundle_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -26,6 +27,7 @@ app.include_router(snapshots_router)
 app.include_router(rules_router)
 app.include_router(telemetry_router)
 app.include_router(templates_router)
+app.include_router(io_bundle_router)
 
 
 @app.on_event("startup")
