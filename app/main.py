@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.dag_engine import execute_dag, validate_dag
 from app.db import DEFAULT_GRAPH, get_conn, init_db, row_to_pipeline, utc_now
 from app.models import PipelineCreate, PipelineUpdate
+from app.rules import router as rules_router
 from app.snapshots import router as snapshots_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -20,6 +21,7 @@ app = FastAPI(title="PulseBoard Studio", version="1.0.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(snapshots_router)
+app.include_router(rules_router)
 
 
 @app.on_event("startup")

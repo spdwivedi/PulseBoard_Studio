@@ -365,6 +365,79 @@ async function init() {
     showToast("Snapshot checkpoint restored");
   });
 
+  // Phase 5: Automation Rules Engine
+  async function loadRules() {
+    if (!state.activePipeline) return;
+    const res = await api(`/api/pipelines/${state.activePipeline.id}/rules`);
+    const rules = res.rules || [];
+    const kpiRules = document.getElementById("kpi-rules");
+    if (kpiRules) kpiRules.textContent = String(rules.filter((r) => r.enabled).length);
+    const list = document.getElementById("rules-list");
+    if (!list) return;
+    if (!rules.length) {
+      list.innerHTML = `<p class="muted">No automation rules configured.</p>`;
+      return;
+    }
+    list.innerHTML = rules
+      .map(
+        (r) => `
+      <div class="list-item" data-rule-id="${r.id}">
+        <div>
+          <strong>${r.name}</strong>
+          <div class="muted">${r.condition_expr} → <code>${r.action_type}</code></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm btn-ghost btn-toggle-rule" data-id="${r.id}" type="button">${r.enabled ? "Disable" : "Enable"}</button>
+          <button class="btn btn-sm btn-danger btn-del-rule" data-id="${r.id}" type="button">Del</button>
+        </div>
+      </div>`
+      )
+      .join("");
+    list.querySelectorAll(".btn-toggle-rule").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api(`/api/rules/${btn.getAttribute("data-id")}/toggle`, { method: "PATCH" });
+        await loadRules();
+        showToast("Toggled automation rule");
+      });
+    });
+    list.querySelectorAll(".btn-del-rule").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api(`/api/rules/${btn.getAttribute("data-id")}`, { method: "DELETE" });
+        await loadRules();
+        showToast("Deleted automation rule");
+      });
+    });
+  }
+
+  document.getElementById("tab-rules")?.addEventListener("click", () => {
+    loadRules();
+  });
+
+  document.getElementById("btn-add-rule")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    const nameEl = document.getElementById("input-rule-name");
+    const exprEl = document.getElementById("input-rule-expr");
+    const actEl = document.getElementById("select-rule-action");
+    const name = (nameEl?.value || "").trim() || "Latency Guard";
+    const condition_expr = (exprEl?.value || "").trim() || "latency_ms > 50";
+    const action_type = actEl?.value || "notify";
+    await api(`/api/pipelines/${state.activePipeline.id}/rules`, {
+      method: "POST",
+      body: JSON.stringify({ name, condition_expr, action_type }),
+    });
+    if (nameEl) nameEl.value = "";
+    if (exprEl) exprEl.value = "";
+    await loadRules();
+    showToast(`Added rule '${name}'`);
+  });
+
+  document.getElementById("btn-eval-rules")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    const res = await api(`/api/pipelines/${state.activePipeline.id}/rules/evaluate`, { method: "POST" });
+    showToast(`Evaluated ${res.evaluated} rule(s): ${res.triggered_count} triggered`);
+  });
+
+  await loadRules();
   updateHistoryBadge();
 }
 
