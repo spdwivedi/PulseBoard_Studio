@@ -560,6 +560,36 @@ async function init() {
     showToast("Cleared telemetry log");
   });
 
+  // Phase 7: Pipeline Templates Library & One-Click Blueprint Cloning
+  async function loadTemplates() {
+    const box = document.getElementById("templates-list");
+    if (!box) return;
+    const res = await api("/api/templates");
+    const tpls = res.templates || [];
+    box.innerHTML =
+      `<button id="btn-load-templates" class="btn btn-ghost" type="button">Reload Templates</button>` +
+      tpls
+        .map(
+          (t) =>
+            `<button id="btn-clone-${t.id}" class="btn btn-sm btn-accent btn-clone-template" data-template-id="${t.id}" type="button">Clone: ${t.name}</button>`
+        )
+        .join("");
+    document.getElementById("btn-load-templates")?.addEventListener("click", loadTemplates);
+    box.querySelectorAll(".btn-clone-template").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const tid = btn.getAttribute("data-template-id");
+        const created = await api(`/api/templates/${tid}/instantiate`, { method: "POST" });
+        const pipe = created.pipeline;
+        if (pipe) {
+          await loadPipelines(pipe.id);
+          showToast(`Cloned template '${pipe.name}'`);
+        }
+      });
+    });
+  }
+  document.getElementById("btn-load-templates")?.addEventListener("click", loadTemplates);
+  await loadTemplates();
+
   await loadRules();
   updateHistoryBadge();
 }
