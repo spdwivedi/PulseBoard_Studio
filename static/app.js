@@ -7,9 +7,11 @@ const state = {
   prevSelectedNodeId: null,
   zoom: 1.0,
   searchQuery: "",
+  undoStack: [],
+  redoStack: [],
 };
 
-export function showToast(msg) {
+function showToast(msg) {
   const el = document.getElementById("toast-banner");
   if (!el) return;
   el.textContent = msg;
@@ -28,6 +30,20 @@ async function api(path, opts = {}) {
     throw new Error(`HTTP ${res.status}: ${err}`);
   }
   return res.json();
+}
+
+function updateHistoryBadge() {
+  const badge = document.getElementById("history-depth-badge");
+  if (badge) {
+    badge.textContent = `${state.undoStack.length}/${state.redoStack.length}`;
+  }
+}
+
+function pushUndoState() {
+  if (!state.activePipeline?.graph) return;
+  state.undoStack.push(JSON.parse(JSON.stringify(state.activePipeline.graph)));
+  state.redoStack = [];
+  updateHistoryBadge();
 }
 
 function renderPipelineSelect() {
@@ -78,6 +94,7 @@ function renderBasicSvg() {
 
 function addNode(type) {
   if (!state.activePipeline) return;
+  pushUndoState();
   const g = state.activePipeline.graph || (state.activePipeline.graph = { nodes: [], edges: [] });
   const idx = g.nodes.length + 1;
   const id = `n${Date.now().toString(36).slice(-4)}_${idx}`;
@@ -129,10 +146,16 @@ async function loadRuns() {
 async function loadPipelines(selectId = null) {
   const data = await api("/api/pipelines");
   state.pipelines = data.pipelines || [];
+  const prevId = state.activePipeline?.id;
   if (selectId != null) {
     state.activePipeline = state.pipelines.find((p) => p.id === Number(selectId)) || state.pipelines[0] || null;
   } else if (!state.activePipeline || !state.pipelines.some((p) => p.id === state.activePipeline.id)) {
     state.activePipeline = state.pipelines[0] || null;
+  }
+  if (prevId !== state.activePipeline?.id) {
+    state.undoStack = [];
+    state.redoStack = [];
+    updateHistoryBadge();
   }
   renderPipelineSelect();
   renderBasicSvg();
@@ -216,6 +239,7 @@ async function init() {
   document.getElementById("btn-update-node")?.addEventListener("click", async () => {
     const node = (state.activePipeline?.graph?.nodes || []).find((n) => n.id === state.selectedNodeId);
     if (!node) return;
+    pushUndoState();
     node.label = document.getElementById("input-node-label")?.value?.trim() || node.label;
     node.latency_ms = Number(document.getElementById("input-node-latency")?.value || node.latency_ms);
     renderBasicSvg();
@@ -225,6 +249,7 @@ async function init() {
 
   document.getElementById("btn-remove-node")?.addEventListener("click", async () => {
     if (!state.activePipeline || !state.selectedNodeId) return;
+    pushUndoState();
     const g = state.activePipeline.graph;
     g.nodes = (g.nodes || []).filter((n) => n.id !== state.selectedNodeId);
     g.edges = (g.edges || []).filter((e) => e.source !== state.selectedNodeId && e.target !== state.selectedNodeId);
@@ -236,6 +261,7 @@ async function init() {
 
   document.getElementById("btn-auto-layout")?.addEventListener("click", async () => {
     if (!state.activePipeline) return;
+    pushUndoState();
     autoLayoutGraph(state.activePipeline.graph);
     renderBasicSvg();
     await persistActiveGraph();
@@ -255,6 +281,7 @@ async function init() {
     if (src && dst && src !== dst) {
       const exists = (g.edges || []).some((e) => e.source === src && e.target === dst);
       if (!exists) {
+        pushUndoState();
         g.edges.push({ id: `e_${Date.now().toString(36).slice(-4)}`, source: src, target: dst });
         renderBasicSvg();
         await persistActiveGraph();
@@ -286,6 +313,59 @@ async function init() {
     await loadRuns();
     showToast(`Executed Run #${res.run_id} (${res.duration_ms}ms)`);
   });
+
+  // Phase 4: Undo/Redo command history & snapshot checkpoints
+  document.getElementById("btn-undo")?.addEventListener("click", async () => {
+    if (!state.activePipeline || state.undoStack.length === 0) return;
+    const currentGraph = JSON.parse(JSON.stringify(state.activePipeline.graph));
+    state.redoStack.push(currentGraph);
+    const prevGraph = state.undoStack.pop();
+    state.activePipeline.graph = prevGraph;
+    updateHistoryBadge();
+    renderBasicSvg();
+    await persistActiveGraph();
+    showToast("Undo command executed");
+  });
+
+  document.getElementById("btn-redo")?.addEventListener("click", async () => {
+    if (!state.activePipeline || state.redoStack.length === 0) return;
+    const currentGraph = JSON.parse(JSON.stringify(state.activePipeline.graph));
+    state.undoStack.push(currentGraph);
+    const nextGraph = state.redoStack.pop();
+    state.activePipeline.graph = nextGraph;
+    updateHistoryBadge();
+    renderBasicSvg();
+    await persistActiveGraph();
+    showToast("Redo command executed");
+  });
+
+  document.getElementById("btn-snapshot-save")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    await persistActiveGraph();
+    const label = `Checkpoint ${new Date().toLocaleTimeString()}`;
+    await api(`/api/pipelines/${state.activePipeline.id}/snapshots`, {
+      method: "POST",
+      body: JSON.stringify({ label, graph: state.activePipeline.graph }),
+    });
+    showToast("Snapshot checkpoint saved");
+  });
+
+  document.getElementById("btn-snapshot-restore")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    pushUndoState();
+    const res = await api(`/api/pipelines/${state.activePipeline.id}/snapshots/restore`, { method: "POST" });
+    if (res.snapshot?.graph) {
+      state.activePipeline.graph = res.snapshot.graph;
+    } else if (res.graph) {
+      state.activePipeline.graph = res.graph;
+    } else {
+      await loadPipelines(state.activePipeline.id);
+    }
+    renderBasicSvg();
+    showToast("Snapshot checkpoint restored");
+  });
+
+  updateHistoryBadge();
 }
 
 window.addEventListener("DOMContentLoaded", init);
