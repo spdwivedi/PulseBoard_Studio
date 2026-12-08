@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseBoard Studio — Interactive Workflow &amp; Pipeline Workbench</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-logo" aria-hidden="true">PB</div>
+      <div>
+        <h1 class="brand-title">PulseBoard Studio</h1>
+        <p class="brand-sub">Workflow &amp; DAG Pipeline Workbench</p>
+      </div>
+      <span id="health-badge" class="badge badge-ok">WAL Online</span>
+    </div>
+    <div class="header-controls">
+      <select id="pipeline-select" class="select-input" aria-label="Select Pipeline"></select>
+      <button id="btn-new-pipeline" class="btn btn-primary" type="button">+ New Pipeline</button>
+      <button id="btn-save-pipeline" class="btn btn-accent" type="button">Save Graph</button>
+      <button id="btn-delete-pipeline" class="btn btn-danger" type="button">Delete</button>
+      <button id="btn-refresh-all" class="btn btn-ghost" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <section class="kpi-strip" aria-label="System KPIs">
+    <div class="kpi-card"><span class="kpi-label">Pipelines</span><strong id="kpi-pipelines" class="kpi-val">1</strong></div>
+    <div class="kpi-card"><span class="kpi-label">Active Nodes</span><strong id="kpi-nodes" class="kpi-val">4</strong></div>
+    <div class="kpi-card"><span class="kpi-label">Total Runs</span><strong id="kpi-runs" class="kpi-val">0</strong></div>
+    <div class="kpi-card"><span class="kpi-label">Active Rules</span><strong id="kpi-rules" class="kpi-val">0</strong></div>
+  </section>
+
+  <main class="workbench">
+    <aside class="panel left-panel">
+      <h2 class="panel-title">Node Palette</h2>
+      <div id="palette-container" class="btn-stack">
+        <button id="btn-add-source" class="btn btn-node node-source" type="button">+ Source Node</button>
+        <button id="btn-add-transform" class="btn btn-node node-transform" type="button">+ Transform Node</button>
+        <button id="btn-add-filter" class="btn btn-node node-filter" type="button">+ Filter Node</button>
+        <button id="btn-add-sink" class="btn btn-node node-sink" type="button">+ Sink Node</button>
+      </div>
+      <div class="panel-divider"></div>
+      <h2 class="panel-title">Templates Library</h2>
+      <div id="templates-list" class="btn-stack">
+        <button id="btn-load-templates" class="btn btn-ghost" type="button">Load Templates</button>
+      </div>
+    </aside>
+
+    <section class="panel center-panel">
+      <div class="canvas-toolbar">
+        <div class="toolbar-group">
+          <button id="btn-auto-layout" class="btn btn-sm" type="button">Auto Layout</button>
+          <button id="btn-connect-selected" class="btn btn-sm" type="button">Connect</button>
+          <button id="btn-validate-dag" class="btn btn-sm btn-accent" type="button">Validate DAG</button>
+          <button id="btn-run-pipeline" class="btn btn-sm btn-success" type="button">Run Pipeline</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="btn-undo" class="btn btn-sm btn-ghost" type="button">Undo</button>
+          <button id="btn-redo" class="btn btn-sm btn-ghost" type="button">Redo</button>
+          <span id="history-depth-badge" class="pill">0/0</span>
+          <button id="btn-snapshot-save" class="btn btn-sm btn-ghost" type="button">Save Snap</button>
+          <button id="btn-snapshot-restore" class="btn btn-sm btn-ghost" type="button">Restore Snap</button>
+        </div>
+        <div class="toolbar-group">
+          <input id="input-node-search" class="text-input input-sm" type="text" placeholder="Search nodes..." />
+          <button id="btn-zoom-in" class="btn btn-sm btn-ghost" type="button">+</button>
+          <span id="zoom-level-label" class="pill">100%</span>
+          <button id="btn-zoom-out" class="btn btn-sm btn-ghost" type="button">-</button>
+          <button id="btn-zoom-reset" class="btn btn-sm btn-ghost" type="button">Reset</button>
+          <button id="btn-toggle-compact" class="btn btn-sm btn-ghost" type="button">Compact</button>
+          <button id="btn-toggle-accent" class="btn btn-sm btn-ghost" type="button">Accent</button>
+        </div>
+      </div>
+      <div id="dag-status-banner" class="status-banner">Ready — Select a pipeline or add nodes to build your DAG.</div>
+      <div class="dag-stage">
+        <svg id="dag-svg" viewBox="0 0 960 420" role="img" aria-label="Interactive Pipeline DAG Canvas"></svg>
+      </div>
+    </section>
+
+    <aside class="panel right-panel">
+      <div class="tab-bar">
+        <button id="tab-inspector" class="tab-btn active" type="button">Inspector</button>
+        <button id="tab-rules" class="tab-btn" type="button">Rules</button>
+        <button id="tab-telemetry" class="tab-btn" type="button">Telemetry</button>
+        <button id="tab-io" class="tab-btn" type="button">I/O</button>
+      </div>
+      <div id="pane-inspector" class="tab-pane active">
+        <div id="node-inspector" class="inspector-box">
+          <p class="muted">Select a node on the canvas to inspect or edit properties.</p>
+          <label class="field-label" for="input-node-label">Node Label</label>
+          <input id="input-node-label" class="text-input" type="text" placeholder="Node name" />
+          <label class="field-label" for="input-node-latency">Latency (ms)</label>
+          <input id="input-node-latency" class="text-input" type="number" value="25" min="1" />
+          <div class="btn-row">
+            <button id="btn-update-node" class="btn btn-accent btn-sm" type="button">Update Node</button>
+            <button id="btn-remove-node" class="btn btn-danger btn-sm" type="button">Remove Node</button>
+          </div>
+        </div>
+        <div class="panel-divider"></div>
+        <h3 class="sub-title">Run History</h3>
+        <div id="run-history-list" class="list-box"><p class="muted">No executions yet.</p></div>
+      </div>
+      <div id="pane-rules" class="tab-pane">
+        <div class="form-stack">
+          <input id="input-rule-name" class="text-input" type="text" placeholder="Rule name" />
+          <input id="input-rule-expr" class="text-input" type="text" placeholder="e.g. latency_ms > 50" />
+          <select id="select-rule-action" class="select-input">
+            <option value="notify">Notify</option>
+            <option value="retry">Retry</option>
+            <option value="halt">Halt</option>
+          </select>
+          <div class="btn-row">
+            <button id="btn-add-rule" class="btn btn-primary btn-sm" type="button">Add Rule</button>
+            <button id="btn-eval-rules" class="btn btn-accent btn-sm" type="button">Evaluate Rules</button>
+          </div>
+        </div>
+        <div id="rules-list" class="list-box"></div>
+      </div>
+      <div id="pane-telemetry" class="tab-pane">
+        <canvas id="telemetry-canvas" width="300" height="100"></canvas>
+        <div class="btn-row wrap">
+          <button id="btn-filter-all" class="btn btn-sm btn-ghost" type="button">All</button>
+          <button id="btn-filter-warn" class="btn btn-sm btn-ghost" type="button">Warn</button>
+          <button id="btn-filter-error" class="btn btn-sm btn-ghost" type="button">Error</button>
+          <button id="btn-emit-pulse" class="btn btn-sm btn-accent" type="button">Emit Pulse</button>
+          <button id="btn-clear-telemetry" class="btn btn-sm btn-danger" type="button">Clear</button>
+        </div>
+        <div id="telemetry-list" class="list-box"></div>
+      </div>
+      <div id="pane-io" class="tab-pane">
+        <div class="btn-row wrap">
+          <button id="btn-export-json" class="btn btn-sm btn-accent" type="button">Export JSON</button>
+          <button id="btn-import-json" class="btn btn-sm btn-primary" type="button">Import JSON</button>
+          <button id="btn-copy-json" class="btn btn-sm btn-ghost" type="button">Copy</button>
+        </div>
+        <textarea id="textarea-io-json" class="json-area" rows="12" placeholder="Exported pipeline JSON bundle appears here..."></textarea>
+      </div>
+    </aside>
+  </main>
+
+  <div id="modal-new-pipeline" class="modal hidden" role="dialog" aria-modal="true" aria-label="Create New Pipeline">
+    <div class="modal-card">
+      <h3>Create New Pipeline</h3>
+      <label class="field-label" for="input-pipeline-name">Pipeline Name</label>
+      <input id="input-pipeline-name" class="text-input" type="text" placeholder="e.g. Realtime Fraud Pipeline" />
+      <label class="field-label" for="input-pipeline-desc">Description</label>
+      <input id="input-pipeline-desc" class="text-input" type="text" placeholder="Workflow purpose..." />
+      <div class="btn-row">
+        <button id="btn-create-pipeline-confirm" class="btn btn-primary" type="button">Create Pipeline</button>
+        <button id="btn-close-modal" class="btn btn-ghost" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-banner" class="toast hidden" role="status" aria-live="polite"></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
