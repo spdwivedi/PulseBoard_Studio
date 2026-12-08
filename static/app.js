@@ -9,6 +9,7 @@ const state = {
   searchQuery: "",
   undoStack: [],
   redoStack: [],
+  telemetryFilter: "ALL",
 };
 
 function showToast(msg) {
@@ -160,6 +161,7 @@ async function loadPipelines(selectId = null) {
   renderPipelineSelect();
   renderBasicSvg();
   await loadRuns();
+  await loadTelemetry();
 }
 
 function wireTabs() {
@@ -177,8 +179,87 @@ function wireTabs() {
         document.getElementById(b)?.classList.toggle("active", b === btnId);
         document.getElementById(p)?.classList.toggle("active", p === paneId);
       }
+      if (btnId === "tab-telemetry") {
+        loadTelemetry();
+      }
     });
   }
+}
+
+// Phase 6: Telemetry stream, canvas sparkline & filterable log
+function renderTelemetrySparkline(latencies) {
+  const canvas = document.getElementById("telemetry-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const width = canvas.width || 300;
+  const height = canvas.height || 100;
+  ctx.clearRect(0, 0, width, height);
+
+  // Background grid / style
+  ctx.fillStyle = "#111827";
+  ctx.fillRect(0, 0, width, height);
+
+  if (!latencies || latencies.length === 0) {
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "12px sans-serif";
+    ctx.fillText("No latency samples", 15, height / 2);
+    return;
+  }
+
+  const maxVal = Math.max(...latencies, 50);
+  const minVal = 0;
+  const stepX = width / Math.max(latencies.length - 1, 1);
+
+  ctx.beginPath();
+  ctx.strokeStyle = "#10b981";
+  ctx.lineWidth = 2;
+
+  latencies.forEach((val, idx) => {
+    const x = idx * stepX;
+    const y = height - ((val - minVal) / (maxVal - minVal || 1)) * (height - 20) - 10;
+    if (idx === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  });
+  ctx.stroke();
+
+  // Fill area under sparkline
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.fillStyle = "rgba(16, 185, 129, 0.1)";
+  ctx.fill();
+}
+
+async function loadTelemetry() {
+  if (!state.activePipeline) return;
+  const filter = state.telemetryFilter || "ALL";
+  const res = await api(`/api/pipelines/${state.activePipeline.id}/telemetry?level=${filter}`);
+  const events = res.events || [];
+
+  const list = document.getElementById("telemetry-list");
+  if (list) {
+    if (!events.length) {
+      list.innerHTML = `<p class="muted">No telemetry events recorded for level ${filter}.</p>`;
+    } else {
+      list.innerHTML = events
+        .map(
+          (ev) => `
+        <div class="list-item telemetry-item-${ev.level.toLowerCase()}">
+          <div>
+            <strong>[${ev.level}]</strong> ${ev.message}
+            <div class="muted">Node: ${ev.node_id || "global"} · ${new Date(ev.timestamp * 1000).toLocaleTimeString()}</div>
+          </div>
+          <div><code>${ev.latency_ms}ms</code></div>
+        </div>`
+        )
+        .join("");
+    }
+  }
+
+  const latencies = events.map((e) => e.latency_ms || 25);
+  renderTelemetrySparkline(latencies);
 }
 
 async function init() {
@@ -435,6 +516,48 @@ async function init() {
     if (!state.activePipeline) return;
     const res = await api(`/api/pipelines/${state.activePipeline.id}/rules/evaluate`, { method: "POST" });
     showToast(`Evaluated ${res.evaluated} rule(s): ${res.triggered_count} triggered`);
+  });
+
+  // Phase 6: Telemetry wiring
+  document.getElementById("btn-filter-all")?.addEventListener("click", () => {
+    state.telemetryFilter = "ALL";
+    loadTelemetry();
+    showToast("Filtered telemetry: ALL");
+  });
+  document.getElementById("btn-filter-warn")?.addEventListener("click", () => {
+    state.telemetryFilter = "WARN";
+    loadTelemetry();
+    showToast("Filtered telemetry: WARN");
+  });
+  document.getElementById("btn-filter-error")?.addEventListener("click", () => {
+    state.telemetryFilter = "ERROR";
+    loadTelemetry();
+    showToast("Filtered telemetry: ERROR");
+  });
+  document.getElementById("btn-emit-pulse")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    const nodes = state.activePipeline?.graph?.nodes || [];
+    const sampleNode = nodes.length > 0 ? nodes[Math.floor(Math.random() * nodes.length)] : null;
+    const levels = ["INFO", "WARN", "ERROR"];
+    const level = levels[Math.floor(Math.random() * levels.length)];
+    const latency_ms = Math.floor(Math.random() * 120) + 10;
+    await api(`/api/pipelines/${state.activePipeline.id}/telemetry/emit`, {
+      method: "POST",
+      body: JSON.stringify({
+        level,
+        message: `Synthetic telemetry pulse injected (${level.toLowerCase()})`,
+        latency_ms,
+        node_id: sampleNode ? sampleNode.id : "n_synthetic",
+      }),
+    });
+    await loadTelemetry();
+    showToast("Emitted synthetic telemetry pulse");
+  });
+  document.getElementById("btn-clear-telemetry")?.addEventListener("click", async () => {
+    if (!state.activePipeline) return;
+    await api(`/api/pipelines/${state.activePipeline.id}/telemetry`, { method: "DELETE" });
+    await loadTelemetry();
+    showToast("Cleared telemetry log");
   });
 
   await loadRules();

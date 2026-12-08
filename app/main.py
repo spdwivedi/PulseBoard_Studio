@@ -14,6 +14,7 @@ from app.db import DEFAULT_GRAPH, get_conn, init_db, row_to_pipeline, utc_now
 from app.models import PipelineCreate, PipelineUpdate
 from app.rules import router as rules_router
 from app.snapshots import router as snapshots_router
+from app.telemetry import router as telemetry_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -22,6 +23,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(snapshots_router)
 app.include_router(rules_router)
+app.include_router(telemetry_router)
 
 
 @app.on_event("startup")
