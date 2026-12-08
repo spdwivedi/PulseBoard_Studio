@@ -598,6 +598,46 @@ async function init() {
   document.getElementById("btn-load-templates")?.addEventListener("click", loadTemplates);
   await loadTemplates();
 
+  // Phase 9: Canvas Zoom/Pan Controls, Search, Compact & Accent Toggles
+  let zoomPct = 100;
+  function applyZoom() {
+    const svg = document.getElementById("dag-svg");
+    const lbl = document.getElementById("zoom-level-label");
+    const scale = zoomPct / 100;
+    const vbW = Math.round(960 / scale);
+    const vbH = Math.round(420 / scale);
+    if (svg) svg.setAttribute("viewBox", `0 0 ${vbW} ${vbH}`);
+    if (lbl) lbl.textContent = `${zoomPct}%`;
+  }
+  document.getElementById("btn-zoom-in")?.addEventListener("click", () => {
+    zoomPct = Math.min(200, zoomPct + 15);
+    applyZoom();
+  });
+  document.getElementById("btn-zoom-out")?.addEventListener("click", () => {
+    zoomPct = Math.max(50, zoomPct - 15);
+    applyZoom();
+  });
+  document.getElementById("btn-zoom-reset")?.addEventListener("click", () => {
+    zoomPct = 100;
+    applyZoom();
+    showToast("Canvas zoom reset to 100%");
+  });
+  document.getElementById("input-node-search")?.addEventListener("input", (e) => {
+    const q = (e.target.value || "").trim().toLowerCase();
+    document.querySelectorAll("#dag-svg .dag-node").forEach((el) => {
+      const txt = (el.textContent || "").toLowerCase();
+      el.style.opacity = !q || txt.includes(q) ? "1" : "0.25";
+    });
+  });
+  document.getElementById("btn-toggle-compact")?.addEventListener("click", () => {
+    document.body.classList.toggle("compact-mode");
+    showToast(document.body.classList.contains("compact-mode") ? "Compact view enabled" : "Expanded view enabled");
+  });
+  document.getElementById("btn-toggle-accent")?.addEventListener("click", () => {
+    document.body.classList.toggle("accent-alt");
+    showToast("Toggled theme accent");
+  });
+
   await loadRules();
   updateHistoryBadge();
 }

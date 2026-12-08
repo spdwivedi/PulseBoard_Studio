@@ -188,3 +188,33 @@ def list_pipeline_runs(pid: int) -> dict[str, Any]:
         return {"runs": runs}
     finally:
         conn.close()
+
+
+@app.get("/api/pipelines/{pid}/stats")
+def get_pipeline_stats(pid: int) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM pipelines WHERE id = ?", (pid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Pipeline not found")
+        graph = json.loads(row["graph_json"])
+        nodes = graph.get("nodes") or []
+        edges = graph.get("edges") or []
+        rule_count = conn.execute("SELECT COUNT(*) FROM rules WHERE pipeline_id = ?", (pid,)).fetchone()[0]
+        runs = conn.execute("SELECT status, duration_ms FROM pipeline_runs WHERE pipeline_id = ?", (pid,)).fetchall()
+        run_count = len(runs)
+        avg_duration = round(sum(float(r["duration_ms"]) for r in runs) / run_count, 2) if run_count else 0.0
+        passed_runs = sum(1 for r in runs if str(r["status"]).lower() == "completed")
+        pass_rate = round((passed_runs / run_count) * 100.0, 2) if run_count else 100.0
+        return {
+            "pipeline_id": pid,
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+            "rule_count": int(rule_count),
+            "run_count": run_count,
+            "avg_duration_ms": avg_duration,
+            "pass_rate": pass_rate,
+        }
+    finally:
+        conn.close()
