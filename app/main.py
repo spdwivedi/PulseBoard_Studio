@@ -72,28 +72,32 @@ async def get_pipeline(pid: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Pipeline not found")
     return pipeline
 
+@app.get("/api/system/summary")
+async def get_system_summary(db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import func
+    from app.models import PipelineModel, PipelineRunModel, RuleModel, TelemetryEventModel
+    return {
+        "pipelines": (await db.execute(select(func.count(PipelineModel.id)))).scalar(),
+        "nodes": 0,
+        "runs": (await db.execute(select(func.count(PipelineRunModel.id)))).scalar(),
+        "rules": (await db.execute(select(func.count(RuleModel.id)))).scalar()
+    }
+
 @app.get("/api/pipelines/{pid}/stats")
 async def get_pipeline_stats(pid: int, db: AsyncSession = Depends(get_db)):
     from sqlalchemy import func
     from app.models import PipelineRunModel, RuleModel
-    
     pipeline = await db.get(PipelineModel, pid)
     if not pipeline:
         raise HTTPException(status_code=404, detail="Pipeline not found")
-    
     runs = (await db.execute(select(PipelineRunModel).where(PipelineRunModel.pipeline_id == pid))).scalars().all()
     rules = (await db.execute(select(RuleModel).where(RuleModel.pipeline_id == pid))).scalars().all()
-    
     total_runs = len(runs)
     success_runs = len([r for r in runs if r.status == 'success'])
     avg_duration = sum(r.duration_ms for r in runs) / total_runs if total_runs > 0 else 0
-    
     return {
-        "node_count": 0, 
-        "edge_count": 0,
-        "rule_count": len(rules),
-        "run_count": total_runs,
-        "avg_duration": avg_duration,
+        "node_count": 0, "edge_count": 0, "rule_count": len(rules),
+        "run_count": total_runs, "avg_duration": avg_duration,
         "pass_rate": (success_runs / total_runs) if total_runs > 0 else 0
     }
 
