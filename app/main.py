@@ -12,6 +12,7 @@ from app.schemas import PipelineCreate, PipelineUpdate, PipelineOut
 from app.dag_engine import router as dag_router
 from app.snapshots import router as snapshots_router
 from app.rules import router as rules_router
+from app.telemetry import router as telemetry_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -22,6 +23,7 @@ app = FastAPI(title="PulseBoard Studio", version="1.0.0", lifespan=lifespan)
 app.include_router(dag_router)
 app.include_router(snapshots_router)
 app.include_router(rules_router)
+app.include_router(telemetry_router)
 
 @app.get("/api/health")
 async def health_check():
