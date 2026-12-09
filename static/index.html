@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PulseBoard Studio</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="top-header">
+        <div class="brand-area">
+            <h1 class="brand-title">PulseBoard Studio</h1>
+            <span id="health-badge" class="health-badge">Checking...</span>
+        </div>
+        <div class="toolbar-controls">
+            <select id="pipeline-select" title="Select Pipeline">
+                <option value="">Loading pipelines...</option>
+            </select>
+            <button id="btn-new-pipeline" class="btn-primary">+ New Pipeline</button>
+            <button id="btn-save-pipeline" class="btn-secondary">Save Changes</button>
+            <button id="btn-delete-pipeline" class="btn-danger">Delete</button>
+            <button id="btn-refresh-all" class="btn-secondary" title="Refresh All">Refresh</button>
+        </div>
+    </header>
+
+    <main class="app-content">
+        <section class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title" id="active-pipeline-name">Pipeline DAG Visualizer</h2>
+                <span id="active-pipeline-id" style="font-size:0.8rem; color:var(--text-muted);">ID: -</span>
+            </div>
+            <div class="panel-body">
+                <div class="canvas-container" id="canvas-container">
+                    <div class="dag-graph-view" id="dag-graph-view">
+                        <!-- Rendered nodes will appear here -->
+                    </div>
+                </div>
+                <div style="margin-top: 1.25rem;">
+                    <div class="form-group">
+                        <label for="input-edit-desc">Pipeline Description</label>
+                        <textarea id="input-edit-desc" rows="3" placeholder="Enter pipeline description..."></textarea>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <h3 class="panel-title">Studio Inspector</h3>
+            </div>
+            <div class="panel-body" style="display:flex; flex-direction:column; gap:1rem;">
+                <div class="form-group">
+                    <label>Pipeline JSON Spec</label>
+                    <textarea id="input-edit-json" rows="12" style="font-family: monospace; font-size: 0.8rem;" placeholder="{}"></textarea>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- New Pipeline Modal -->
+    <div id="modal-new-pipeline" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="panel-title">Create New Pipeline</h3>
+                <button id="btn-close-modal" class="btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="input-pipeline-name">Pipeline Name</label>
+                    <input type="text" id="input-pipeline-name" placeholder="e.g. Real-Time Telemetry Stream">
+                </div>
+                <div class="form-group">
+                    <label for="input-pipeline-desc">Description</label>
+                    <textarea id="input-pipeline-desc" rows="3" placeholder="Describe the pipeline purpose..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-close-modal-footer" class="btn-secondary">Cancel</button>
+                <button id="btn-create-pipeline-confirm" class="btn-primary">Create Pipeline</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
