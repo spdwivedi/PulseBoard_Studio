@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from app.db import init_db, get_db, engine
 from app.models import PipelineModel
 from app.schemas import PipelineCreate, PipelineUpdate, PipelineOut
+from app.dag_engine import router as dag_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -16,6 +17,7 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(title="PulseBoard Studio", version="1.0.0", lifespan=lifespan)
+app.include_router(dag_router)
 
 @app.get("/api/health")
 async def health_check():
