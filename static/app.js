@@ -33,6 +33,37 @@ async function api(path, opts = {}) {
   return res.json();
 }
 
+async function refreshSystemSummary() {
+  try {
+    const summary = await api("/api/system/summary");
+    const kpiPipelines = document.getElementById("kpi-pipelines");
+    const kpiNodes = document.getElementById("kpi-nodes");
+    const kpiRuns = document.getElementById("kpi-runs");
+    const kpiRules = document.getElementById("kpi-rules");
+
+    if (kpiPipelines && summary.pipelines !== undefined) {
+      kpiPipelines.textContent = String(summary.pipelines);
+    }
+    if (kpiNodes && summary.nodes !== undefined) {
+      kpiNodes.textContent = String(summary.nodes);
+    }
+    if (kpiRuns && summary.runs !== undefined) {
+      kpiRuns.textContent = String(summary.runs);
+    }
+    if (kpiRules && summary.rules !== undefined) {
+      kpiRules.textContent = String(summary.rules);
+    }
+  } catch (e) {
+    // Fallback if summary endpoint is not reachable or still loading
+    const kpiPipelines = document.getElementById("kpi-pipelines");
+    const kpiNodes = document.getElementById("kpi-nodes");
+    const kpiRuns = document.getElementById("kpi-runs");
+    const kpiRules = document.getElementById("kpi-rules");
+    if (kpiPipelines) kpiPipelines.textContent = String(state.pipelines.length);
+    if (kpiNodes) kpiNodes.textContent = String(state.activePipeline?.graph?.nodes?.length || 0);
+  }
+}
+
 function updateHistoryBadge() {
   const badge = document.getElementById("history-depth-badge");
   if (badge) {
@@ -58,10 +89,7 @@ function renderPipelineSelect() {
     if (state.activePipeline && p.id === state.activePipeline.id) opt.selected = true;
     sel.appendChild(opt);
   }
-  const kpiPipelines = document.getElementById("kpi-pipelines");
-  const kpiNodes = document.getElementById("kpi-nodes");
-  if (kpiPipelines) kpiPipelines.textContent = String(state.pipelines.length);
-  if (kpiNodes) kpiNodes.textContent = String(state.activePipeline?.graph?.nodes?.length || 0);
+  refreshSystemSummary();
 }
 
 function selectNode(nodeId) {
@@ -89,8 +117,7 @@ function renderBasicSvg() {
     zoom: state.zoom,
     onSelectNode: selectNode,
   });
-  const kpiNodes = document.getElementById("kpi-nodes");
-  if (kpiNodes) kpiNodes.textContent = String((g.nodes || []).length);
+  refreshSystemSummary();
 }
 
 function addNode(type) {
@@ -111,6 +138,7 @@ function addNode(type) {
   g.nodes.push(node);
   selectNode(id);
   showToast(`Added ${type} node "${node.label}"`);
+  refreshSystemSummary();
 }
 
 async function persistActiveGraph() {
@@ -123,15 +151,15 @@ async function persistActiveGraph() {
       graph: state.activePipeline.graph,
     }),
   });
+  refreshSystemSummary();
 }
 
 async function loadRuns() {
   if (!state.activePipeline) return;
   const data = await api(`/api/pipelines/${state.activePipeline.id}/runs`);
   const list = document.getElementById("run-history-list");
-  const kpiRuns = document.getElementById("kpi-runs");
   const runs = data.runs || [];
-  if (kpiRuns) kpiRuns.textContent = String(runs.length);
+  refreshSystemSummary();
   if (!list) return;
   if (!runs.length) {
     list.innerHTML = `<p class="muted">No executions yet.</p>`;
@@ -162,6 +190,7 @@ async function loadPipelines(selectId = null) {
   renderBasicSvg();
   await loadRuns();
   await loadTelemetry();
+  refreshSystemSummary();
 }
 
 function wireTabs() {
@@ -244,6 +273,7 @@ async function loadTelemetry() {
     }
   }
   renderTelemetrySparkline(events.map((e) => e.metric_val || 25));
+  refreshSystemSummary();
 }
 
 async function init() {
@@ -252,6 +282,7 @@ async function init() {
   const hb = document.getElementById("health-badge");
   if (hb) hb.textContent = `WAL ${health.status.toUpperCase()}`;
   await loadPipelines();
+  await refreshSystemSummary();
 
   document.getElementById("pipeline-select")?.addEventListener("change", (e) => {
     loadPipelines(Number(e.target.value));
@@ -270,6 +301,7 @@ async function init() {
     document.getElementById("modal-new-pipeline")?.classList.add("hidden");
     await loadPipelines(res.pipeline.id);
     showToast(`Created pipeline "${res.pipeline.name}"`);
+    refreshSystemSummary();
   });
   document.getElementById("btn-save-pipeline")?.addEventListener("click", async () => {
     if (!state.activePipeline) return;
@@ -282,6 +314,7 @@ async function init() {
       }),
     });
     showToast("Pipeline graph saved");
+    refreshSystemSummary();
   });
   document.getElementById("btn-delete-pipeline")?.addEventListener("click", async () => {
     if (!state.activePipeline) return;
@@ -289,9 +322,11 @@ async function init() {
     state.activePipeline = null;
     await loadPipelines();
     showToast("Pipeline deleted");
+    refreshSystemSummary();
   });
   document.getElementById("btn-refresh-all")?.addEventListener("click", async () => {
     await loadPipelines(state.activePipeline?.id);
+    await refreshSystemSummary();
     showToast("Workspace refreshed");
   });
 
@@ -309,6 +344,7 @@ async function init() {
     renderBasicSvg();
     await persistActiveGraph();
     showToast(`Updated node "${node.label}"`);
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-remove-node")?.addEventListener("click", async () => {
@@ -321,6 +357,7 @@ async function init() {
     renderBasicSvg();
     await persistActiveGraph();
     showToast("Removed selected node");
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-auto-layout")?.addEventListener("click", async () => {
@@ -330,6 +367,7 @@ async function init() {
     renderBasicSvg();
     await persistActiveGraph();
     showToast("Applied topological auto-layout");
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-connect-selected")?.addEventListener("click", async () => {
@@ -350,6 +388,7 @@ async function init() {
         renderBasicSvg();
         await persistActiveGraph();
         showToast(`Connected ${src} -> ${dst}`);
+        refreshSystemSummary();
       }
     }
   });
@@ -365,6 +404,7 @@ async function init() {
         : `DAG Invalid — Cycle detected: ${res.cycles.join(", ")}`;
     }
     showToast(res.valid ? "DAG topology validated" : "Cycle detected in DAG");
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-run-pipeline")?.addEventListener("click", async () => {
@@ -375,6 +415,7 @@ async function init() {
     if (banner) banner.textContent = `Run #${res.run_id} Completed in ${res.duration_ms}ms (${res.steps.length} steps)`;
     await loadRuns();
     showToast(`Executed Run #${res.run_id} (${res.duration_ms}ms)`);
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-undo")?.addEventListener("click", async () => {
@@ -387,6 +428,7 @@ async function init() {
     renderBasicSvg();
     await persistActiveGraph();
     showToast("Undo command executed");
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-redo")?.addEventListener("click", async () => {
@@ -399,6 +441,7 @@ async function init() {
     renderBasicSvg();
     await persistActiveGraph();
     showToast("Redo command executed");
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-snapshot-save")?.addEventListener("click", async () => {
@@ -410,6 +453,7 @@ async function init() {
       body: JSON.stringify({ label, graph: state.activePipeline.graph }),
     });
     showToast("Snapshot checkpoint saved");
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-snapshot-restore")?.addEventListener("click", async () => {
@@ -425,6 +469,7 @@ async function init() {
     }
     renderBasicSvg();
     showToast("Snapshot checkpoint restored");
+    refreshSystemSummary();
   });
 
   async function loadRules() {
@@ -459,6 +504,7 @@ async function init() {
         await api(`/api/rules/${btn.getAttribute("data-id")}/toggle`, { method: "PATCH" });
         await loadRules();
         showToast("Toggled automation rule");
+        refreshSystemSummary();
       });
     });
     list.querySelectorAll(".btn-del-rule").forEach((btn) => {
@@ -466,8 +512,10 @@ async function init() {
         await api(`/api/rules/${btn.getAttribute("data-id")}`, { method: "DELETE" });
         await loadRules();
         showToast("Deleted automation rule");
+        refreshSystemSummary();
       });
     });
+    refreshSystemSummary();
   }
 
   document.getElementById("tab-rules")?.addEventListener("click", () => {
@@ -490,12 +538,14 @@ async function init() {
     if (exprEl) exprEl.value = "";
     await loadRules();
     showToast(`Added rule '${name}'`);
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-eval-rules")?.addEventListener("click", async () => {
     if (!state.activePipeline) return;
     const res = await api(`/api/pipelines/${state.activePipeline.id}/rules/evaluate`, { method: "POST" });
     showToast(`Evaluated ${res.evaluated} rule(s): ${res.triggered_count} triggered`);
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-filter-all")?.addEventListener("click", () => {
@@ -531,12 +581,14 @@ async function init() {
     });
     await loadTelemetry();
     showToast("Emitted synthetic telemetry pulse");
+    refreshSystemSummary();
   });
   document.getElementById("btn-clear-telemetry")?.addEventListener("click", async () => {
     if (!state.activePipeline) return;
     await api(`/api/pipelines/${state.activePipeline.id}/telemetry`, { method: "DELETE" });
     await loadTelemetry();
     showToast("Cleared telemetry log");
+    refreshSystemSummary();
   });
 
   // Phase 8: Portable JSON Import / Export
@@ -545,6 +597,7 @@ async function init() {
     const res = await api(`/api/pipelines/${state.activePipeline.id}/export`);
     document.getElementById("textarea-io-json").value = JSON.stringify(res, null, 2);
     showToast("Pipeline exported to JSON");
+    refreshSystemSummary();
   });
 
   document.getElementById("btn-import-json")?.addEventListener("click", async () => {
@@ -557,6 +610,7 @@ async function init() {
       });
       await loadPipelines();
       showToast("Pipeline imported successfully");
+      refreshSystemSummary();
     } catch (e) {
       showToast("Import failed: " + e.message);
     }
@@ -591,6 +645,7 @@ async function init() {
         if (pipe) {
           await loadPipelines(pipe.id);
           showToast(`Cloned template '${pipe.name}'`);
+          refreshSystemSummary();
         }
       });
     });
@@ -640,6 +695,7 @@ async function init() {
 
   await loadRules();
   updateHistoryBadge();
+  await refreshSystemSummary();
 }
 
 window.addEventListener("DOMContentLoaded", init);

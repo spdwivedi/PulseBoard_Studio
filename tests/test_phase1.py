@@ -16,7 +16,6 @@ def test_phase1_health_wal_and_pipeline_crud(tmp_path: Path, monkeypatch) -> Non
     import app.main
     importlib.reload(app.main)
     
-    # Access the FastAPI app instance from app.main
     app_instance = app.main.app
 
     with TestClient(app_instance) as client:

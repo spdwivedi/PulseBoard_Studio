@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from contextlib import asynccontextmanager
 
 from app.dag_engine import execute_dag, validate_dag
 from app.db import DEFAULT_GRAPH, get_conn, init_db, row_to_pipeline, utc_now
@@ -20,7 +21,12 @@ from app.io_bundle import router as io_bundle_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
-app = FastAPI(title="PulseBoard Studio", version="1.0.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+app = FastAPI(title="PulseBoard Studio", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(snapshots_router)
@@ -28,11 +34,6 @@ app.include_router(rules_router)
 app.include_router(telemetry_router)
 app.include_router(templates_router)
 app.include_router(io_bundle_router)
-
-
-@app.on_event("startup")
-def _startup() -> None:
-    init_db()
 
 
 @app.get("/")
@@ -44,6 +45,40 @@ def serve_index() -> FileResponse:
 def health() -> dict[str, Any]:
     mode = init_db()
     return {"status": "ok", "app": "PulseBoard Studio", "db_mode": mode}
+
+
+@app.get("/api/system/summary")
+def get_system_summary() -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        pipelines_count = conn.execute("SELECT COUNT(*) FROM pipelines").fetchone()[0]
+        
+        # Calculate total nodes across all pipelines
+        pipelines_rows = conn.execute("SELECT graph_json FROM pipelines").fetchall()
+        total_nodes = 0
+        for row in pipelines_rows:
+            try:
+                g = json.loads(row["graph_json"])
+                nodes = g.get("nodes", [])
+                if isinstance(nodes, list):
+                    total_nodes += len(nodes)
+            except Exception:
+                pass
+
+        runs_count = conn.execute("SELECT COUNT(*) FROM pipeline_runs").fetchone()[0]
+        rules_count = conn.execute("SELECT COUNT(*) FROM rules").fetchone()[0]
+        telemetry_count = conn.execute("SELECT COUNT(*) FROM telemetry_events").fetchone()[0]
+
+        return {
+            "pipelines": int(pipelines_count),
+            "total_nodes": int(total_nodes),
+            "runs": int(runs_count),
+            "rules": int(rules_count),
+            "telemetry_events": int(telemetry_count),
+        }
+    finally:
+        conn.close()
 
 
 @app.get("/api/pipelines")
