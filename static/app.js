@@ -237,6 +237,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Validate DAG
+    document.getElementById('btn-validate-dag').addEventListener('click', async () => {
+        if (!currentPipeline) return;
+        const banner = document.getElementById('dag-status-banner');
+        banner.textContent = 'Validating...';
+        try {
+            const res = await fetch(`/api/pipelines/${currentPipeline.id}/validate`, { method: 'POST' });
+            const data = await res.json();
+            banner.textContent = data.valid ? 'DAG is Valid' : `Error: ${data.error || 'Invalid'}`;
+        } catch (e) { banner.textContent = 'Validation failed'; }
+    });
+
+    // Add Rule
+    document.getElementById('btn-add-rule').addEventListener('click', () => {
+        const name = document.getElementById('input-rule-name').value;
+        if (!name) return;
+        const list = document.getElementById('tab-rules');
+        const ruleEl = document.createElement('div');
+        ruleEl.className = 'rule-item';
+        ruleEl.textContent = name;
+        document.body.appendChild(ruleEl);
+    });
+
     // Initial load
     checkHealth();
     loadPipelines();

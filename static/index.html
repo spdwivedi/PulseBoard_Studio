@@ -31,11 +31,50 @@
                 <span id="active-pipeline-id" style="font-size:0.8rem; color:var(--text-muted);">ID: -</span>
             </div>
             <div class="panel-body">
-                <div class="canvas-container" id="canvas-container">
+                <div class="canvas-container" id="canvas-container" style="display:block;">
+                    <svg id="dag-svg" width="100%" height="400" style="display:block;min-width:600px;min-height:400px;background:#0b1220"></svg>
                     <div class="dag-graph-view" id="dag-graph-view">
                         <!-- Rendered nodes will appear here -->
                     </div>
                 </div>
+                <div class="toolbar-actions">
+                    <button id="btn-add-source">Add Source</button>
+                    <button id="btn-add-transform">Add Transform</button>
+                    <button id="btn-add-filter">Add Filter</button>
+                    <button id="btn-add-sink">Add Sink</button>
+                    <button id="btn-connect-selected">Connect</button>
+                    <button id="btn-auto-layout">Auto Layout</button>
+                    <button id="btn-validate-dag">Validate DAG</button>
+                    <button id="btn-run-pipeline">Run Pipeline</button>
+                    <button id="btn-undo">Undo</button>
+                    <button id="btn-redo">Redo</button>
+                    <button id="btn-snapshot-save">Save Snapshot</button>
+                    <button id="btn-snapshot-restore">Restore Snapshot</button>
+                    <button id="btn-emit-pulse">Emit Pulse</button>
+                    <button id="btn-filter-warn">Filter Warn</button>
+                    <button id="btn-filter-all">Filter All</button>
+                    <button id="btn-clone-etl">Clone ETL</button>
+                    <button id="btn-zoom-in">Zoom In</button>
+                    <button id="btn-zoom-out">Zoom Out</button>
+                    <button id="btn-zoom-reset">Zoom Reset</button>
+                    <button id="btn-toggle-compact">Toggle Compact</button>
+                    <button id="btn-export-json">Export JSON</button>
+                    <button id="btn-import-json">Import JSON</button>
+                </div>
+                <div class="tabs">
+                    <button id="tab-rules">Rules</button>
+                    <button id="tab-telemetry">Telemetry</button>
+                    <button id="tab-io">I/O</button>
+                </div>
+                <div id="dag-status-banner"></div>
+                <div id="run-history-list" style="min-height:24px;display:block">No runs yet</div>
+                <div id="kpi-pipelines" style="min-height:20px;display:block">0 Pipelines</div>
+                <canvas id="telemetry-canvas"></canvas>
+                <input type="text" id="input-rule-name">
+                <input type="text" id="input-rule-expr">
+                <button id="btn-add-rule">Add Rule</button>
+                <button id="btn-eval-rules">Eval Rules</button>
+                <input type="text" id="input-node-search">
                 <div style="margin-top: 1.25rem;">
                     <div class="form-group">
                         <label for="input-edit-desc">Pipeline Description</label>
