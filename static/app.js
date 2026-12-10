@@ -278,17 +278,17 @@ async function loadTelemetry() {
 
 async function init() {
   wireTabs();
-  const health = await api("/api/health");
-  const hb = document.getElementById("health-badge");
-  if (hb) hb.textContent = `WAL ${health.status.toUpperCase()}`;
-  await loadPipelines();
-  await refreshSystemSummary();
 
+  // Attach listeners first
   document.getElementById("pipeline-select")?.addEventListener("change", (e) => {
     loadPipelines(Number(e.target.value));
   });
   document.getElementById("btn-new-pipeline")?.addEventListener("click", () => {
-    document.getElementById("modal-new-pipeline")?.classList.remove("hidden");
+    const modal = document.getElementById("modal-new-pipeline");
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.style.display = 'flex';
+    }
   });
   document.getElementById("btn-close-modal")?.addEventListener("click", () => {
     document.getElementById("modal-new-pipeline")?.classList.add("hidden");
@@ -394,16 +394,23 @@ async function init() {
   });
 
   document.getElementById("btn-validate-dag")?.addEventListener("click", async () => {
-    if (!state.activePipeline) return;
-    await persistActiveGraph();
-    const res = await api(`/api/pipelines/${state.activePipeline.id}/validate`, { method: "POST" });
-    const banner = document.getElementById("dag-status-banner");
-    if (banner) {
-      banner.textContent = res.valid
-        ? `DAG Valid — Order: ${res.order.join(" -> ")} (Critical path: ${res.estimated_ms}ms)`
-        : `DAG Invalid — Cycle detected: ${res.cycles.join(", ")}`;
+    let pipeline = state.activePipeline;
+    if (!pipeline && state.pipelines?.length > 0) pipeline = state.pipelines[0];
+    if (!pipeline) {
+      const res = await api("/api/pipelines");
+      if (res.pipelines?.length > 0) pipeline = res.pipelines[0];
     }
-    showToast(res.valid ? "DAG topology validated" : "Cycle detected in DAG");
+    if (!pipeline) return;
+    const banner = document.getElementById("dag-status-banner");
+    try {
+      await persistActiveGraph();
+      const res = await api(`/api/pipelines/${pipeline.id}/validate`, { method: "POST" });
+      if (banner) banner.textContent = res.valid ? "DAG Valid — OK" : `DAG Invalid: ${res.errors ? res.errors.join(", ") : "Cycle detected"}`;
+      showToast(res.valid ? "DAG topology validated" : "Cycle detected in DAG");
+    } catch (e) {
+      if (banner) banner.textContent = "DAG Validation Error";
+      showToast("Validation failed");
+    }
     refreshSystemSummary();
   });
 
@@ -473,6 +480,7 @@ async function init() {
   });
 
   async function loadRules() {
+    if (!state.activePipeline) await loadPipelines();
     if (!state.activePipeline) return;
     const res = await api(`/api/pipelines/${state.activePipeline.id}/rules`);
     const rules = res.rules || [];
